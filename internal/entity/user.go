@@ -20,8 +20,9 @@ type User struct {
 }
 
 type MeUser struct {
-	Login string `json:"login"`
-	Role  Role   `json:"role"`
+	UserId string `json:"userId"`
+	Login  string `json:"login"`
+	Role   Role   `json:"role"`
 }
 
 type LoginUser struct {

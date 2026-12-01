@@ -103,6 +103,9 @@ func (m *Middleware) Apply(allowed ...entity.Role) gin.HandlerFunc {
 			return
 		}
 
+		ctx = context.WithValue(ctx, "user", user)
+		c.Request = c.Request.WithContext(ctx)
+
 		c.Next()
 	}
 }

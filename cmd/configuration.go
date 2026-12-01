@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"net"
+	"strings"
 	"time"
 )
 
@@ -23,6 +24,8 @@ const (
 
 	envServerHost = "SERVER_HOST"
 	envServerPort = "SERVER_PORT"
+	envFrontHost  = "FRONT_HOST"
+	envFrontPort  = "FRONT_PORT"
 	envPosterDir  = "POSTER_DIR"
 	envWorkDir    = "WORK_DIR"
 
@@ -99,12 +102,21 @@ func newFromEnv() (*configuration, error) {
 
 	sc.host = getStringFromEnvOrDefault(envServerHost, "localhost")
 
-	sc.port, err = getIntValueFromEnv(envServerPort, 5432)
+	sc.port, err = getIntValueFromEnv(envServerPort, 5544)
 	if err != nil {
-		return nil, fmt.Errorf("error getting postgres port: %s", err)
+		return nil, fmt.Errorf("error getting server port: %s", err)
 	}
 
 	c.serverConfiguration = sc
+
+	fc := &frontConfiguration{}
+	fc.host = getStringFromEnvOrDefault(envFrontHost, "localhost")
+	fc.port, err = getIntValueFromEnv(envFrontPort, 8080)
+	if err != nil {
+		return nil, fmt.Errorf("error getting front port: %s", err)
+	}
+
+	c.frontConfiguration = fc
 
 	c.redisConfiguration = rc
 
@@ -122,6 +134,7 @@ func newFromEnv() (*configuration, error) {
 type configuration struct {
 	postgresConfiguration *postgresConfiguration
 	serverConfiguration   *serverConfiguration
+	frontConfiguration    *frontConfiguration
 	redisConfiguration    *redisConfiguration
 	posterDir             string
 	workDir               string
@@ -150,6 +163,11 @@ type postgresConfiguration struct {
 }
 
 type serverConfiguration struct {
+	host string
+	port int64
+}
+
+type frontConfiguration struct {
 	host string
 	port int64
 }
@@ -193,8 +211,49 @@ func (c *configuration) GetServerConfiguration() *serverConfiguration {
 	return c.serverConfiguration
 }
 
+func (sc *serverConfiguration) GetHost() string {
+	return sc.host
+}
+
 func (sc *serverConfiguration) GetAddress() string {
 	return fmt.Sprintf("%s:%d", sc.host, sc.port)
+}
+
+func (c *configuration) GetFrontConfiguration() *frontConfiguration {
+	return c.frontConfiguration
+}
+
+func (fc *frontConfiguration) GetHost() string {
+	return fc.host
+}
+
+func (fc *frontConfiguration) GetPort() int64 {
+	return fc.port
+}
+
+func (fc *frontConfiguration) GetAddress() string {
+	host := strings.TrimRight(strings.TrimSpace(fc.host), "/")
+	if fc.port <= 0 || fc.port == 80 {
+		return host
+	}
+	return fmt.Sprintf("%s:%d", host, fc.port)
+}
+
+func (fc *frontConfiguration) GetBaseURL() string {
+	host := strings.TrimRight(strings.TrimSpace(fc.host), "/")
+	if strings.HasPrefix(host, "http://") || strings.HasPrefix(host, "https://") {
+		if fc.port <= 0 || fc.port == 80 || fc.port == 443 {
+			return host
+		}
+		return fmt.Sprintf("%s:%d", host, fc.port)
+	}
+	if fc.port == 443 {
+		return fmt.Sprintf("https://%s", host)
+	}
+	if fc.port <= 0 || fc.port == 80 {
+		return fmt.Sprintf("http://%s", host)
+	}
+	return fmt.Sprintf("http://%s:%d", host, fc.port)
 }
 
 func (c *configuration) GetJWTSecret() string {

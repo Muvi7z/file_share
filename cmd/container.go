@@ -19,6 +19,7 @@ import (
 	"file_share/internal/infrastructure/ws"
 	"file_share/internal/repository"
 	cacheRepo "file_share/internal/repository/cache"
+	"file_share/internal/repository/memory"
 	"file_share/internal/server"
 	"file_share/internal/service/audioTrack"
 	"file_share/internal/service/auth"
@@ -74,6 +75,7 @@ type Container struct {
 	fsWatcher      *fsnotify.Watcher
 	fsNotify       *fsnotify2.FSNotify
 	fileStorage    *storage.Storage
+	QRRepository   *memory.QR
 
 	posterGenerator *generator.PosterGenerator
 
@@ -141,6 +143,14 @@ func (c *Container) GetServerAddress() string {
 	return c.configuration.GetServerConfiguration().GetAddress()
 }
 
+func (c *Container) GetFrontAddress() string {
+	return c.configuration.GetFrontConfiguration().GetAddress()
+}
+
+func (c *Container) GetFrontBaseURL() string {
+	return c.configuration.GetFrontConfiguration().GetBaseURL()
+}
+
 func (c *Container) GetPostgresConnectionString() string {
 	return c.configuration.GetPostgresConfiguration().GetConnectionString()
 }
@@ -188,12 +198,22 @@ func (c *Container) GetAuthService() *auth.Service {
 			c.GetRepository(),
 			c.GetTokenService(),
 			c.GetSessionRepository(),
+			c.GetQRRepository(),
 			c.configuration.redisConfiguration.GetCacheTTL(),
 			c.GetLogger(),
+			c.GetFrontBaseURL(),
 		)
 	}
 
 	return c.authService
+}
+
+func (c *Container) GetQRRepository() *memory.QR {
+	if c.QRRepository == nil {
+		c.QRRepository = memory.NewQR()
+	}
+
+	return c.QRRepository
 }
 
 func (c *Container) GetFileStorage() *storage.Storage {
@@ -413,6 +433,7 @@ func (c *Container) GetAuthHandler() *auth2.Handler {
 			c.GetAuthService(),
 			c.GetLogger(),
 			false,
+			c.GetAuthService(),
 			c.configuration.GetJWTTtl(),
 			c.configuration.redisConfiguration.GetCacheTTL(),
 		)

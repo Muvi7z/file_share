@@ -11,8 +11,9 @@ import (
 )
 
 type Client struct {
-	Device entity.Device
-	Conn   *websocket.Conn
+	Device     entity.Device
+	NowPlaying entity.Entry
+	Conn       *websocket.Conn
 }
 
 const (
@@ -48,7 +49,7 @@ func (h *Hub) Register(ctx context.Context, client *Client) {
 
 	h.clients[client.Device.Id] = client
 	if exists {
-		h.Disconnect(ctx, old)
+		_ = old.Conn.Close(websocket.StatusNormalClosure, "client disconnected")
 	}
 	if client.Device.Type == entity.DeviceTypeTV {
 		go h.broadcastTVList()
@@ -66,20 +67,15 @@ func (h *Hub) Unregister(ctx context.Context, client *Client) {
 	if exists {
 		if current == client {
 			delete(h.clients, client.Device.Id)
-		}
-		if client.Device.Type == entity.DeviceTypeTV {
-			go h.broadcastTVList()
+			if client.Device.Type == entity.DeviceTypeTV {
+				go h.broadcastTVList()
+			}
 		}
 	}
 
 }
 
 func (h *Hub) Disconnect(_ context.Context, client *Client) {
-	_, exists := h.clients[client.Device.Id]
-	if exists {
-		delete(h.clients, client.Device.Id)
-		_ = client.Conn.Close(websocket.StatusNormalClosure, "client disconnected")
-	}
 }
 
 func (h *Hub) Close() {
@@ -182,6 +178,14 @@ func (h *Hub) SendTVNowPlaying(ctx context.Context, cmd entity.CmdPlayNowOnTV) e
 		Payload: cmd,
 	}
 
+	h.mu.Lock()
+	client, ok := h.clients[cmd.DeviceId]
+	if ok {
+		client.NowPlaying = cmd.Entry
+		h.clients[cmd.DeviceId] = client
+	}
+	h.mu.Unlock()
+
 	h.broadcast(ctx, msg, cmd.DeviceId)
 
 	return nil
@@ -189,9 +193,9 @@ func (h *Hub) SendTVNowPlaying(ctx context.Context, cmd entity.CmdPlayNowOnTV) e
 
 func (h *Hub) SendOpenOnTV(ctx context.Context, cmd entity.CmdOpenOnTV) error {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 
 	client, ok := h.clients[cmd.DeviceId]
+	h.mu.Unlock()
 
 	if ok {
 		if client.Device.Type == entity.DeviceTypeTV {

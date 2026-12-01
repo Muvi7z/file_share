@@ -15,8 +15,15 @@ type authService interface {
 	Logout(ctx context.Context, sessionId string) error
 }
 
+type QRService interface {
+	CreateQR(ctx context.Context, device entity.Device) (entity.QRSession, error)
+	PollQR(ctx context.Context, deviceCode string) (entity.QRPollResult, error)
+	Approve(ctx context.Context, Code int64, userId string) error
+}
+
 type Handler struct {
 	authService     authService
+	QRService       QRService
 	logger          deps.Logger
 	cookieSecure    bool
 	accessTokenTTL  time.Duration
@@ -27,10 +34,12 @@ func NewHandler(
 	authService authService,
 	logger deps.Logger,
 	cookieSecure bool,
+	QRService QRService,
 	accessTokenTTL time.Duration,
 	refreshTokenTTL time.Duration,
 ) *Handler {
 	return &Handler{
+		QRService:       QRService,
 		authService:     authService,
 		logger:          logger,
 		cookieSecure:    cookieSecure,

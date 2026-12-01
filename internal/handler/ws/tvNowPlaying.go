@@ -1,7 +1,6 @@
 package ws
 
 import (
-	"context"
 	"errors"
 	"file_share/internal/entity"
 	"net/http"
@@ -21,7 +20,7 @@ func (h *Handler) TvNowPlaying(c *gin.Context) {
 
 	err := h.tvService.TvNowPlaying(ctx, request)
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
+		if errors.Is(err, entity.ClosePlayer) {
 			c.JSON(http.StatusNoContent, gin.H{
 				"status": "play now off",
 			})

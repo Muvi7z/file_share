@@ -35,6 +35,11 @@ func NewService(logger deps.Logger, hub Hub, videoService videoService) *Service
 
 func (s *Service) TvNowPlaying(ctx context.Context, cmd entity.CmdPlayNowOnTV) error {
 	if cmd.Entry.Id == "" {
+		err := s.hub.SendTVNowPlaying(ctx, cmd)
+		if err != nil {
+			s.logger.Error(ctx, err)
+			return err
+		}
 		return entity.ClosePlayer
 	}
 	_, err := s.videoService.GetVideoById(ctx, cmd.Entry.Id)
@@ -54,7 +59,7 @@ func (s *Service) TvNowPlaying(ctx context.Context, cmd entity.CmdPlayNowOnTV) e
 
 func (s *Service) OpenOnTV(ctx context.Context, msg entity.CmdOpenOnTV) error {
 	if msg.Mode == entity.ModeReplace || msg.Mode == entity.ModeAppend {
-		if len(msg.Entries) < 0 {
+		if len(msg.Entries) == 0 {
 			return errors.New("no entries")
 		}
 	}

@@ -152,7 +152,7 @@ func (s *Scan) StartAutoScan(ctx context.Context) error {
 	go func() {
 		mapFiles := make(map[string]watchFile)
 		mapFolders := make(map[string]entity.Folder)
-		hlsChan := make(chan entity.Video, 4)
+		hlsChan := make(chan entity.FileBrowserEntry, 4)
 
 		defer close(hlsChan)
 
@@ -258,7 +258,7 @@ func (s *Scan) StartAutoScan(ctx context.Context) error {
 
 							mapFiles[event.Name] = fileWatch
 							if strings.EqualFold(ext, entity.MKV) {
-								hlsChan <- *entityFile.Video
+								hlsChan <- entityFile
 
 							} else {
 								err = s.CreateVideo(ctx, entityFile.Video)
@@ -266,6 +266,7 @@ func (s *Scan) StartAutoScan(ctx context.Context) error {
 									s.logger.Error(ctx, fmt.Errorf("failed create video: %v", err))
 									continue
 								}
+
 							}
 						} else {
 							entityFile, err = s.ScanFile(ctx, info, "", event.Name)
@@ -284,12 +285,14 @@ func (s *Scan) StartAutoScan(ctx context.Context) error {
 							}
 						}
 
-						cmd := entity.CmdUpdateLibrary{
-							File: entityFile,
-							Type: entity.CmdFileAdd,
-						}
+						if !strings.EqualFold(ext, entity.MKV) {
+							cmd := entity.CmdUpdateLibrary{
+								File: entityFile,
+								Type: entity.CmdFileAdd,
+							}
 
-						s.hub.NotifyLibraryUpdated(ctx, cmd)
+							s.hub.NotifyLibraryUpdated(ctx, cmd)
+						}
 
 						err = file.Close()
 						if err != nil {
@@ -332,25 +335,33 @@ func (s *Scan) StartAutoScan(ctx context.Context) error {
 
 					fileName := filepath.Base(event.Name) // "my_video.mp4"
 					ext := filepath.Ext(fileName)
-					if allowedVideoExtension[ext] {
-						video, err := s.repository.GetVideoByPath(ctx, event.Name)
-						if err != nil {
-							s.logger.Info(ctx, "error to get video by path", event.Name)
-							continue
-						}
+					if ext == "" {
 
-						entityFile = entity.FileBrowserEntry{
-							Type:  entity.FileTypeVideo,
-							Video: &video,
-						}
+					} else {
+						if allowedVideoExtension[ext] {
+							video, err := s.repository.GetVideoByPath(ctx, event.Name)
+							if err != nil {
+								s.logger.Info(ctx, "error to get video by path", event.Name)
+								continue
+							}
 
-						err = s.repository.DeleteVideo(ctx, video.Id)
-						if err != nil {
-							s.logger.Error(ctx, fmt.Errorf("failed delete folder: %v", err))
-							continue
-						}
+							entityFile = entity.FileBrowserEntry{
+								Type:  entity.FileTypeVideo,
+								Video: &video,
+							}
 
+							err = s.repository.DeleteVideo(ctx, video.Id)
+							if err != nil {
+								s.logger.Error(ctx, fmt.Errorf("failed delete folder: %v", err))
+								continue
+							}
+
+						} else {
+
+							//s.repository.DeleteFile(ctx, )
+						}
 					}
+
 					_, okFile := mapFiles[event.Name]
 					if okFile {
 						delete(mapFiles, event.Name)
@@ -637,16 +648,19 @@ func (s *Scan) ScanFolder(ctx context.Context, rootFolder entity.Folder) (map[st
 		}
 	}
 
-	hlsVideos := make([]entity.Video, 0)
+	hlsVideos := make([]entity.FileBrowserEntry, 0)
 
 	//создание видео если видео не найдено в базе
-	for _, localVideo := range localVideos {
+	for i, localVideo := range localVideos {
 		_, ok := videosEntries[localVideo.Path]
 		if !ok {
 
 			if strings.EqualFold(localVideo.Extension, entity.MKV) {
 
-				hlsVideos = append(hlsVideos, localVideo)
+				hlsVideos = append(hlsVideos, entity.FileBrowserEntry{
+					Type:  entity.FileTypeVideo,
+					Video: &localVideos[i],
+				})
 
 			} else {
 				err = s.CreateVideo(ctxScan, &localVideo)
@@ -787,7 +801,7 @@ func (s *Scan) fanInHLS(ctx context.Context, channels ...chan error) chan error 
 	return finalStream
 }
 
-func (s *Scan) fanOutHLS(ctx context.Context, inputChan chan entity.Video, workers int) []chan error {
+func (s *Scan) fanOutHLS(ctx context.Context, inputChan chan entity.FileBrowserEntry, workers int) []chan error {
 	resultChannels := make([]chan error, workers)
 	for i := 0; i < workers; i++ {
 		resultChannels[i] = s.StartHls(ctx, inputChan)
@@ -796,7 +810,7 @@ func (s *Scan) fanOutHLS(ctx context.Context, inputChan chan entity.Video, worke
 	return resultChannels
 }
 
-func (s *Scan) StartHls(ctx context.Context, hlsChan chan entity.Video) chan error {
+func (s *Scan) StartHls(ctx context.Context, hlsChan chan entity.FileBrowserEntry) chan error {
 	resultChan := make(chan error)
 	go func() {
 		defer close(resultChan)
@@ -804,18 +818,19 @@ func (s *Scan) StartHls(ctx context.Context, hlsChan chan entity.Video) chan err
 			select {
 			case <-ctx.Done():
 				return
-			case localVideo, ok := <-hlsChan:
+			case localEntry, ok := <-hlsChan:
 				if !ok {
-					s.logger.Info(ctx, "video hls close: %v", localVideo.Title)
+					s.logger.Info(ctx, "video hls close: %v")
 
 					return
 				}
+				localVideo := localEntry.Video
 				if err := ctx.Err(); err != nil {
 					s.logger.Info(ctx, "video hls cancel: %v", localVideo.Title)
 					return
 				}
 				s.logger.Info(ctx, "video hls started: %v", localVideo.Title)
-				audioTracks, cleanup, err := s.playbackService.PrepareHls(ctx, localVideo)
+				audioTracks, cleanup, err := s.playbackService.PrepareHls(ctx, *localVideo)
 				if err != nil {
 					//s.logger.Error(ctx, fmt.Errorf("failed create hls: %v", err))
 					resultChan <- err
@@ -823,7 +838,7 @@ func (s *Scan) StartHls(ctx context.Context, hlsChan chan entity.Video) chan err
 				}
 
 				s.logger.Info(ctx, "video hls created: %v", localVideo.Title)
-				err = s.CreateVideo(ctx, &localVideo)
+				err = s.CreateVideo(ctx, localVideo)
 				if err != nil {
 					resultChan <- err
 					err = cleanup()
@@ -842,6 +857,14 @@ func (s *Scan) StartHls(ctx context.Context, hlsChan chan entity.Video) chan err
 					}
 					continue
 				}
+
+				cmd := entity.CmdUpdateLibrary{
+					File: localEntry,
+					Type: entity.CmdFileAdd,
+				}
+
+				s.hub.NotifyLibraryUpdated(ctx, cmd)
+
 				select {
 				case <-ctx.Done():
 					return
@@ -855,8 +878,8 @@ func (s *Scan) StartHls(ctx context.Context, hlsChan chan entity.Video) chan err
 	return resultChan
 }
 
-func (s *Scan) AddHlsJob(ctx context.Context, videos []entity.Video) (chan entity.Video, error) {
-	hlsChan := make(chan entity.Video, 4)
+func (s *Scan) AddHlsJob(ctx context.Context, videos []entity.FileBrowserEntry) (chan entity.FileBrowserEntry, error) {
+	hlsChan := make(chan entity.FileBrowserEntry, 4)
 	go func() {
 		defer close(hlsChan)
 		for _, localVideo := range videos {

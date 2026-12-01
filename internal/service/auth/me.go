@@ -22,8 +22,9 @@ func (s *Service) Me(ctx context.Context, token string) (entity.MeUser, error) {
 	}
 
 	res := entity.MeUser{
-		Login: user.Login,
-		Role:  user.Role,
+		UserId: user.Id,
+		Login:  user.Login,
+		Role:   user.Role,
 	}
 
 	return res, nil

@@ -36,9 +36,10 @@ type Entry struct {
 }
 
 type CmdOpenOnTV struct {
-	DeviceId string  `json:"deviceId"`
-	Mode     string  `json:"mode"`
-	Entries  []Entry `json:"entries"`
+	DeviceId   string  `json:"deviceId"`
+	FromDevice Device  `json:"fromDevice"`
+	Mode       string  `json:"mode"`
+	Entries    []Entry `json:"entries"`
 }
 
 type CmdPlayNowOnTV struct {

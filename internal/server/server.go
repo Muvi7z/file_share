@@ -111,6 +111,13 @@ func (s *Server) Register(router *gin.Engine) *gin.Engine {
 			authGroup.POST("/refresh", s.authHandler.Refresh)
 			authGroup.POST("/logout", s.authHandler.Logout)
 			authGroup.POST("/me", s.authMiddleware.Apply(entity.RoleUser, entity.RoleAdmin), s.authHandler.Me)
+
+			qrGroup := authGroup.Group("/qr")
+			{
+				qrGroup.POST("/start", s.authHandler.Start)
+				qrGroup.POST("/poll", s.authHandler.Poll)
+				qrGroup.POST("/approve", s.authMiddleware.Apply(entity.RoleUser, entity.RoleAdmin), s.authHandler.Approve)
+			}
 		}
 
 		videos := api.Group("/videos")
@@ -154,7 +161,7 @@ func (s *Server) Register(router *gin.Engine) *gin.Engine {
 		tv := api.Group("/tv")
 		{
 			tv.POST("/open", s.wsHandler.OpenOnTV)
-			tv.POST("/play/now", s.wsHandler.PlayNowOnTV)
+			tv.POST("/play/now", s.wsHandler.TvNowPlaying)
 		}
 
 		api.GET("/scan-jobs/:jobId", s.scanHandler.GetScanJob)

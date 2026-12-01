@@ -24,20 +24,31 @@ type sessionRepository interface {
 	DeleteSession(ctx context.Context, token string) error
 }
 
+type QRRepository interface {
+	GetByCode(ctx context.Context, key int64) (entity.QRSession, error)
+	PollOrConsume(ctx context.Context, key string) (entity.QRSession, error)
+	Approve(ctx context.Context, code int64, userId string) error
+	Create(ctx context.Context, value entity.QRSession) error
+}
+
 type Service struct {
 	userRepository    UserRepository
 	tokenService      tokenService
 	sessionRepository sessionRepository
+	QRRepository      QRRepository
+	hostFront         string
 	cacheTTL          time.Duration
 	logger            deps.Logger
 }
 
-func NewService(userRepository UserRepository, tokenService tokenService, sessionRepository sessionRepository, cacheTTL time.Duration, logger deps.Logger) *Service {
+func NewService(userRepository UserRepository, tokenService tokenService, sessionRepository sessionRepository, QRRepository QRRepository, cacheTTL time.Duration, logger deps.Logger, host string) *Service {
 	return &Service{
 		cacheTTL:          cacheTTL,
 		userRepository:    userRepository,
 		tokenService:      tokenService,
 		sessionRepository: sessionRepository,
+		QRRepository:      QRRepository,
 		logger:            logger,
+		hostFront:         host,
 	}
 }

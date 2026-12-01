@@ -62,6 +62,10 @@ var (
 
 	ErrInvalidToken = errors.New("invalid token")
 	ErrExpiredToken = errors.New("expired token")
+
+	ErrorQRExpiredToken = errors.New("expired qrcode")
+	ErrorQRNotFound     = errors.New("QR not found")
+	ErrorQRNoApproved   = errors.New("QR no approved")
 )
 
 type ErrorResponse struct {
